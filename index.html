@@ -127,6 +127,7 @@
     let todosPerfis = [];
     let todasDespesas = [];
     let statusFiltroAtual = "TODOS";
+    let perfilAtualModal = null;
     let subcategoriasAtuaisModal = [];
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -138,7 +139,6 @@
       return s || "Não informado";
     };
 
-    // Tetos mensais oficiais da Cota Parlamentar por UF (multiplicados por 12 meses para referência anual)
     const TETO_MENSAL_CAMARA = {
       DF: 36582.46, GO: 41304.12, MG: 42032.56, TO: 44816.82, MS: 45418.78,
       MT: 45421.74, RJ: 41676.80, SP: 42837.94, ES: 43217.71, PR: 44643.84,
@@ -164,6 +164,53 @@
         return (TETO_MENSAL_SENADO[uf] || 40000) * 12;
       }
       return (TETO_MENSAL_CAMARA[uf] || 45000) * 12;
+    }
+
+    // Calcula percentual de consumo e devolve o degradê de cor correspondente
+    function obterIndicadorConsumo(p, maxLideranca = 0) {
+      const gasto = Number(p.total_cota || 0);
+      if (p.tipo_perfil === "Lideranca") {
+        const pct = maxLideranca > 0 ? (gasto / maxLideranca) * 100 : 0;
+        return {
+          pct,
+          rotulo: `${fmtPct(pct)} da maior bancada`,
+          gradiente: "linear-gradient(90deg, #6366f1 0%, #9333ea 100%)",
+          badgeClass: "bg-purple-50 text-purple-700 border-purple-200"
+        };
+      }
+      const teto = obterTetoAnual(p);
+      const pct = teto > 0 ? (gasto / teto) * 100 : 0;
+
+      if (pct > 100) {
+        return {
+          pct,
+          rotulo: `${fmtPct(pct)} do teto`,
+          gradiente: "linear-gradient(90deg, #f97316 0%, #dc2626 100%)",
+          badgeClass: "bg-red-50 text-red-700 border-red-200"
+        };
+      }
+      if (pct >= 85) {
+        return {
+          pct,
+          rotulo: `${fmtPct(pct)} do teto`,
+          gradiente: "linear-gradient(90deg, #eab308 0%, #ea580c 100%)",
+          badgeClass: "bg-orange-50 text-orange-700 border-orange-200"
+        };
+      }
+      if (pct >= 60) {
+        return {
+          pct,
+          rotulo: `${fmtPct(pct)} do teto`,
+          gradiente: "linear-gradient(90deg, #10b981 0%, #eab308 100%)",
+          badgeClass: "bg-amber-50 text-amber-800 border-amber-200"
+        };
+      }
+      return {
+        pct,
+        rotulo: `${fmtPct(pct)} do teto`,
+        gradiente: "linear-gradient(90deg, #34d399 0%, #059669 100%)",
+        badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200"
+      };
     }
 
     const PARTIDO_BRAND = {
@@ -246,6 +293,11 @@
       const tipo = document.getElementById("filtro-tipo").value;
       const uf = document.getElementById("filtro-uf").value;
 
+      const maxLideranca = Math.max(
+        0,
+        ...todosPerfis.filter(x => x.tipo_perfil === "Lideranca").map(x => Number(x.total_cota || 0))
+      );
+
       const filtrados = todosPerfis.filter(p => {
         const matchTexto = (p.nome || "").toLowerCase().includes(termo) || (p.partido || "").toLowerCase().includes(termo);
         const matchTipo = tipo === "TODOS" || p.tipo_perfil === tipo;
@@ -260,6 +312,9 @@
       }
 
       container.innerHTML = filtrados.slice(0, 90).map((p, idx) => {
+        const ind = obterIndicadorConsumo(p, maxLideranca);
+        const larguraBarra = Math.min(100, Math.max(ind.pct > 0 ? 3 : 0, ind.pct));
+
         const badgeTipo = p.tipo_perfil === "Senador"
           ? `<span class="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-0.5 rounded">Senador</span>`
           : p.tipo_perfil === "Lideranca"
@@ -276,12 +331,26 @@
                 <h3 class="font-bold text-slate-900 text-sm truncate">${p.nome}</h3>
               </div>
             </div>
-            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <div>
-                <span class="text-slate-400 block">Total Gasto em 2026</span>
-                <strong class="text-base font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 text-xs">
+              <div class="flex items-end justify-between mb-2">
+                <div>
+                  <span class="text-slate-400 block">Total Gasto em 2026</span>
+                  <strong class="text-base font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
+                </div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${ind.badgeClass}">
+                  ${ind.rotulo}
+                </span>
               </div>
-              <span class="text-blue-600 font-semibold">Ver dossiê →</span>
+
+              <!-- Barra de progresso com degradê baseado no percentual gasto -->
+              <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden mb-2">
+                <div class="h-2 rounded-full transition-all" style="width: ${larguraBarra}%; background: ${ind.gradiente};"></div>
+              </div>
+
+              <div class="flex justify-end">
+                <span class="text-blue-600 font-semibold">Ver dossiê →</span>
+              </div>
             </div>
           </div>
         `;
@@ -295,24 +364,41 @@
         container.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">Nenhuma liderança partidária registrada até o momento.</p>`;
         return;
       }
-      container.innerHTML = liderancas.map((p, idx) => `
-        <div onclick="abrirPerfil(${p.id})" class="bg-white rounded-xl p-5 shadow-xs border border-purple-200 hover:border-purple-500 transition cursor-pointer">
-          <div class="flex items-center gap-3.5 mb-3">
-            ${avatarHtml(p, "w-14 h-14")}
-            <div class="min-w-0 flex-1">
-              <span class="bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded">#${idx + 1} Bancada • ${p.partido}</span>
-              <h3 class="font-bold text-slate-900 text-sm mt-1 truncate">${p.nome}</h3>
+      const maxLideranca = Math.max(0, ...liderancas.map(x => Number(x.total_cota || 0)));
+
+      container.innerHTML = liderancas.map((p, idx) => {
+        const ind = obterIndicadorConsumo(p, maxLideranca);
+        const larguraBarra = Math.min(100, Math.max(ind.pct > 0 ? 3 : 0, ind.pct));
+
+        return `
+          <div onclick="abrirPerfil(${p.id})" class="bg-white rounded-xl p-5 shadow-xs border border-purple-200 hover:border-purple-500 transition cursor-pointer">
+            <div class="flex items-center gap-3.5 mb-3">
+              ${avatarHtml(p, "w-14 h-14")}
+              <div class="min-w-0 flex-1">
+                <span class="bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded">#${idx + 1} Bancada • ${p.partido}</span>
+                <h3 class="font-bold text-slate-900 text-sm mt-1 truncate">${p.nome}</h3>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100">
+              <div class="flex justify-between items-end mb-2">
+                <div>
+                  <span class="text-xs text-slate-400 block">Total Gasto em 2026</span>
+                  <strong class="text-lg font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
+                </div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${ind.badgeClass}">
+                  ${fmtPct(ind.pct)}
+                </span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden mb-2">
+                <div class="h-2 rounded-full transition-all" style="width: ${larguraBarra}%; background: ${ind.gradiente};"></div>
+              </div>
+              <div class="flex justify-end">
+                <span class="text-purple-700 text-xs font-semibold">Detalhar →</span>
+              </div>
             </div>
           </div>
-          <div class="pt-3 border-t border-slate-100 flex justify-between items-end">
-            <div>
-              <span class="text-xs text-slate-400 block">Total Gasto em 2026</span>
-              <strong class="text-lg font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
-            </div>
-            <span class="text-purple-700 text-xs font-semibold">Detalhar →</span>
-          </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     function filtrarStatus(st) {
@@ -386,6 +472,26 @@
       if (seta) seta.textContent = aberto ? "▾" : "▴";
     }
 
+    function solicitarViaLai(casa, parlamentarNome, fornecedorNome, cnpjFmt, dataNota, valorFmt, descNota) {
+      const textoPedido = `Com base na Lei de Acesso à Informação (Lei nº 12.527/2011), solicito cópia digitalizada do comprovante fiscal (nota fiscal, recibo ou fatura) referente à despesa reembolsada pela Cota Parlamentar:
+- Parlamentar: ${parlamentarNome} (${casa})
+- Fornecedor: ${fornecedorNome} (CNPJ/CPF: ${cnpjFmt})
+- Data: ${dataNota}
+- Valor: ${valorFmt}
+- Identificação/Detalhamento: ${descNota}`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(textoPedido).catch(() => {});
+      }
+
+      const urlLai = casa === "Senado"
+        ? "https://www12.senado.leg.br/transparencia/formtransparencia"
+        : "https://www.camara.leg.br/transparencia/acesso-a-informacao";
+
+      alert("Texto do pedido LAI copiado para a sua área de transferência!\n\nBasta colar (Ctrl + V) no formulário oficial que será aberto agora.");
+      window.open(urlLai, "_blank", "noopener");
+    }
+
     function abrirExtratoCnpj(subcatIdx, cnpjIdx) {
       const subcatObj = subcategoriasAtuaisModal[subcatIdx];
       if (!subcatObj) return;
@@ -401,13 +507,17 @@
                   <span class="bg-slate-200 text-slate-700 text-[11px] font-bold px-2 py-0.5 rounded">${n.data || "Data N/D"}</span>
                   <strong class="text-sm font-extrabold text-slate-900">${fmtBRL(n.valor)}</strong>
                 </div>
-                <p class="text-xs text-slate-600 truncate">${n.desc || subcatObj.cat}</p>
+                <p class="text-xs text-slate-600 wrap-break-word">${n.desc || subcatObj.cat}</p>
               </div>
               ${n.url
                 ? `<a href="${n.url}" target="_blank" rel="noopener" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition">
                      Abrir Nota ↗
                    </a>`
-                : `<span class="shrink-0 text-[11px] text-slate-400 italic">Sem PDF</span>`
+                : `<button type="button"
+                     onclick='solicitarViaLai(${JSON.stringify(perfilAtualModal?.casa || "Parlamento")}, ${JSON.stringify(perfilAtualModal?.nome || "")}, ${JSON.stringify(grupoCnpj.nome)}, ${JSON.stringify(fmtCnpj(grupoCnpj.cnpj))}, ${JSON.stringify(n.data || "N/D")}, ${JSON.stringify(fmtBRL(n.valor))}, ${JSON.stringify(n.desc || subcatObj.cat)})'
+                     class="shrink-0 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold px-3 py-2 rounded-lg transition">
+                     Pedir via LAI ↗
+                   </button>`
               }
             </div>
           `).join("")
@@ -443,6 +553,7 @@
     function abrirPerfil(id) {
       const p = todosPerfis.find(item => item.id === id);
       if (!p) return;
+      perfilAtualModal = p;
 
       const cats = p.gastos_por_categoria || {};
       const totalCota = Number(p.total_cota || 0);
@@ -490,7 +601,6 @@
                 <span class="font-extrabold text-slate-900 shrink-0">${fmtBRL(item.val)}</span>
               </div>
 
-              <!-- Barra com referência ao Teto Total Disponível + Porcentagem na lateral direita -->
               <div class="flex items-center gap-3">
                 <div class="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
                   <div class="bg-blue-600 h-2.5 rounded-full transition-all" style="width: ${larguraBarra}%"></div>
@@ -509,16 +619,17 @@
         `;
       }).join("") || `<p class="text-xs text-slate-400">Detalhamento por subcategoria ainda não consolidado.</p>`;
 
+      const indModal = obterIndicadorConsumo(p);
       const cardTetoHtml = tetoAnual > 0
         ? `
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
             <span class="text-xs text-slate-500 block">Teto Anual da Cota (${p.uf})</span>
             <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(tetoAnual)}</strong>
             <div class="flex items-center gap-2 mt-2">
-              <div class="flex-1 bg-slate-200 rounded-full h-1.5">
-                <div class="${pctTotalCota > 100 ? 'bg-red-600' : 'bg-emerald-600'} h-1.5 rounded-full" style="width: ${Math.min(100, pctTotalCota)}%"></div>
+              <div class="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div class="h-2 rounded-full" style="width: ${Math.min(100, pctTotalCota)}%; background: ${indModal.gradiente};"></div>
               </div>
-              <span class="text-[11px] font-bold ${pctTotalCota > 100 ? 'text-red-600' : 'text-emerald-700'}">${fmtPct(pctTotalCota)} usado</span>
+              <span class="text-[11px] font-bold ${pctTotalCota > 100 ? 'text-red-600' : 'text-slate-700'}">${fmtPct(pctTotalCota)} usado</span>
             </div>
           </div>
         `
