@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rastro do Gasto — Auditoria Cívica & Ranking Parlamentar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .tab-active { border-bottom: 3px solid #2563eb; color: #1d4ed8; font-weight: 700; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-blue-600 text-white font-extrabold px-3 py-1.5 rounded-lg text-lg tracking-tight">RG</div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight leading-none">Rastro do Gasto</h1>
+          <p class="text-xs text-slate-400 mt-1">Monitoramento com IA da Cota Parlamentar (Câmara & Senado)</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-4 text-sm">
+        <div class="bg-slate-800 px-3 py-1.5 rounded-lg">
+          <span class="text-slate-400">Perfis Monitorados:</span>
+          <strong id="kpi-perfis" class="text-white ml-1">—</strong>
+        </div>
+        <div class="bg-slate-800 px-3 py-1.5 rounded-lg">
+          <span class="text-slate-400">Total Cota (2026):</span>
+          <strong id="kpi-total" class="text-emerald-400 ml-1">—</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navegação Principal -->
+    <nav class="bg-white text-slate-600 border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 flex gap-6 overflow-x-auto text-sm">
+        <button onclick="mudarAba('ranking')" id="tab-ranking" class="py-3.5 whitespace-nowrap tab-active">
+          Ranking Geral
+        </button>
+        <button onclick="mudarAba('lancamentos')" id="tab-lancamentos" class="py-3.5 whitespace-nowrap hover:text-slate-900">
+          Últimos Lançamentos (Semáforo IA)
+        </button>
+        <button onclick="mudarAba('liderancas')" id="tab-liderancas" class="py-3.5 whitespace-nowrap hover:text-slate-900">
+          Lideranças Partidárias
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- ABA 1: RANKING GERAL -->
+    <section id="sec-ranking">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+        <input id="busca-ranking" type="text" oninput="renderizarRanking()"
+          placeholder="Buscar por nome, partido (ex: PT, PL) ou UF..."
+          class="border border-slate-300 rounded-lg px-3.5 py-2 text-sm w-full md:w-96 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+        <div class="flex flex-wrap gap-2">
+          <select id="filtro-tipo" onchange="renderizarRanking()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="TODOS">Todos os Perfis</option>
+            <option value="Deputado">Deputados Federais</option>
+            <option value="Senador">Senadores</option>
+            <option value="Lideranca">Lideranças Partidárias</option>
+          </select>
+          <select id="filtro-uf" onchange="renderizarRanking()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="TODAS">Todos os Estados (UF)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="lista-ranking" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <p class="text-slate-500 text-sm col-span-full text-center py-12">Carregando ranking de gastos...</p>
+      </div>
+    </section>
+
+    <!-- ABA 2: ÚLTIMOS LANÇAMENTOS -->
+    <section id="sec-lancamentos" class="hidden">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
+        <div>
+          <h2 class="font-bold text-slate-900">Auditoria dos Últimos Lançamentos</h2>
+          <p class="text-xs text-slate-500">Leitura automática dos comprovantes fiscais recentes pela IA</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="filtrarStatus('TODOS')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white" data-status="TODOS">Todos</button>
+          <button onclick="filtrarStatus('IRREGULAR')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-800" data-status="IRREGULAR">Irregularidades</button>
+          <button onclick="filtrarStatus('ATENCAO')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-800" data-status="ATENCAO">Ponto de Atenção</button>
+          <button onclick="filtrarStatus('OK')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-100 text-emerald-800" data-status="OK">Aparenta OK</button>
+        </div>
+      </div>
+
+      <div id="lista-lancamentos" class="space-y-4">
+        <p class="text-slate-500 text-sm text-center py-12">Carregando lançamentos auditados...</p>
+      </div>
+    </section>
+
+    <!-- ABA 3: LIDERANÇAS PARTIDÁRIAS -->
+    <section id="sec-liderancas" class="hidden">
+      <div class="mb-4">
+        <h2 class="text-lg font-bold text-slate-900">Gastos Agrupados por Liderança Partidária</h2>
+        <p class="text-xs text-slate-500">Despesas institucionais lançadas diretamente pelas bancadas e lideranças na Câmara</p>
+      </div>
+      <div id="lista-liderancas" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+  </main>
+
+  <!-- MODAL DE PERFIL DETALHADO (DEPUTADO / SENADOR / LIDERANÇA) -->
+  <div id="modal-perfil" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+      <div id="modal-conteudo" class="p-6"></div>
+    </div>
+  </div>
+  <script>
+    // =========================================================================
+    // CONFIGURAÇÃO DO SUPABASE (Cole aqui a URL e a chave pública sb_publishable_...)
+    // =========================================================================
+    const SUPABASE_URL = "https://pnuqtggtivoctqorvlkh.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_EBZIYVbw5SQEQ7OM4ML46Q_lrTDg2wb";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let todosPerfis = [];
+    let todasDespesas = [];
+    let statusFiltroAtual = "TODOS";
+
+    const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+    async function inicializar() {
+      const [{ data: perfis }, { data: despesas }] = await Promise.all([
+        db.from("parlamentares").select("*").order("total_cota", { ascending: false }),
+        db.from("despesas_suspeitas").select("*").order("data_emissao", { ascending: false }).limit(200)
+      ]);
+
+      todosPerfis = perfis || [];
+      todasDespesas = despesas || [];
+
+      // Preenche KPIs do topo
+      document.getElementById("kpi-perfis").textContent = todosPerfis.length;
+      const somaTotal = todosPerfis.reduce((acc, p) => acc + Number(p.total_cota || 0), 0);
+      document.getElementById("kpi-total").textContent = fmtBRL(somaTotal);
+
+      // Preenche filtro de UFs
+      const ufs = [...new Set(todosPerfis.map(p => p.uf).filter(Boolean))].sort();
+      const selUf = document.getElementById("filtro-uf");
+      ufs.forEach(uf => {
+        const opt = document.createElement("option");
+        opt.value = uf;
+        opt.textContent = uf;
+        selUf.appendChild(opt);
+      });
+
+      renderizarRanking();
+      renderizarLancamentos();
+      renderizarLiderancas();
+    }
+
+    function mudarAba(aba) {
+      ["ranking", "lancamentos", "liderancas"].forEach(id => {
+        document.getElementById(`sec-${id}`).classList.toggle("hidden", id !== aba);
+        document.getElementById(`tab-${id}`).classList.toggle("tab-active", id === aba);
+      });
+    }
+
+    function avatarHtml(p, tamanho = "w-14 h-14") {
+      if (p.foto_url) {
+        return `<img src="${p.foto_url}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" class="${tamanho} rounded-full object-cover border border-slate-200 bg-slate-100" />
+                <div style="display:none" class="${tamanho} rounded-full bg-slate-800 text-white font-bold items-center justify-center text-sm">${(p.partido || p.nome).slice(0, 3)}</div>`;
+      }
+      return `<div class="${tamanho} rounded-full bg-indigo-900 text-white font-bold flex items-center justify-center text-sm shrink-0">${(p.partido || "LID").slice(0, 4)}</div>`;
+    }
+
+    function renderizarRanking() {
+      const termo = document.getElementById("busca-ranking").value.toLowerCase();
+      const tipo = document.getElementById("filtro-tipo").value;
+      const uf = document.getElementById("filtro-uf").value;
+
+      const filtrados = todosPerfis.filter(p => {
+        const matchTexto = (p.nome || "").toLowerCase().includes(termo) || (p.partido || "").toLowerCase().includes(termo);
+        const matchTipo = tipo === "TODOS" || p.tipo_perfil === tipo;
+        const matchUf = uf === "TODAS" || p.uf === uf;
+        return matchTexto && matchTipo && matchUf;
+      });
+
+      const container = document.getElementById("lista-ranking");
+      if (!filtrados.length) {
+        container.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">Nenhum perfil encontrado para os filtros selecionados.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtrados.slice(0, 90).map((p, idx) => {
+        const badgeTipo = p.tipo_perfil === "Senador"
+          ? `<span class="bg-blue-100 text-blue-800 text-[11px] font-semibold px-2 py-0.5 rounded">Senador</span>`
+          : p.tipo_perfil === "Lideranca"
+          ? `<span class="bg-purple-100 text-purple-800 text-[11px] font-semibold px-2 py-0.5 rounded">Liderança</span>`
+          : `<span class="bg-slate-100 text-slate-700 text-[11px] font-semibold px-2 py-0.5 rounded">Deputado</span>`;
+
+        return `
+          <div onclick="abrirPerfil(${p.id})" class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 hover:border-blue-400 hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+            <div class="flex items-center gap-3.5">
+              <div class="text-xs font-extrabold text-slate-400 w-6">#${idx + 1}</div>
+              ${avatarHtml(p)}
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 mb-0.5">${badgeTipo} <span class="text-xs font-semibold text-slate-500">${p.partido} • ${p.uf}</span></div>
+                <h3 class="font-bold text-slate-900 text-sm truncate">${p.nome}</h3>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <div>
+                <span class="text-slate-400 block">Cota Parlamentar</span>
+                <strong class="text-base font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
+              </div>
+              <span class="text-blue-600 font-semibold">Ver dossiê →</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderizarLiderancas() {
+      const liderancas = todosPerfis.filter(p => p.tipo_perfil === "Lideranca");
+      const container = document.getElementById("lista-liderancas");
+      if (!liderancas.length) {
+        container.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">Nenhuma liderança partidária registrada até o momento.</p>`;
+        return;
+      }
+      container.innerHTML = liderancas.map((p, idx) => `
+        <div onclick="abrirPerfil(${p.id})" class="bg-white rounded-xl p-5 shadow-xs border border-purple-200 hover:border-purple-500 transition cursor-pointer">
+          <div class="flex items-center justify-between mb-3">
+            <span class="bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-md">#${idx + 1} Bancada / Liderança</span>
+            <span class="text-xs font-bold text-slate-500">${p.partido}</span>
+          </div>
+          <h3 class="font-bold text-slate-900 text-base mb-3">${p.nome}</h3>
+          <div class="pt-3 border-t border-slate-100 flex justify-between items-end">
+            <div>
+              <span class="text-xs text-slate-400 block">Total Gasto pela Liderança</span>
+              <strong class="text-lg font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
+            </div>
+            <span class="text-purple-700 text-xs font-semibold">Detalhar →</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function filtrarStatus(st) {
+      statusFiltroAtual = st;
+      renderizarLancamentos();
+    }
+
+    function renderizarLancamentos() {
+      const mapaPerfis = Object.fromEntries(todosPerfis.map(p => [p.id, p]));
+      const filtradas = todasDespesas.filter(d => {
+        if (statusFiltroAtual === "TODOS") return true;
+        return (d.status_auditoria || "SUSPEITO") === statusFiltroAtual;
+      });
+
+      const container = document.getElementById("lista-lancamentos");
+      if (!filtradas.length) {
+        container.innerHTML = `<p class="text-slate-500 text-sm text-center py-10">Nenhum lançamento encontrado neste filtro.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtradas.map(d => {
+        const p = mapaPerfis[d.parlamentar_id] || { nome: "Parlamentar", partido: "", uf: "" };
+        const st = d.status_auditoria || "ATENCAO";
+
+        const selo = st === "IRREGULAR"
+          ? `<span class="bg-red-100 text-red-800 border border-red-200 text-xs font-bold px-2.5 py-1 rounded-full">🔴 Irregularidade Detectada</span>`
+          : st === "OK"
+          ? `<span class="bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold px-2.5 py-1 rounded-full">🟢 Aparenta OK</span>`
+          : `<span class="bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold px-2.5 py-1 rounded-full">🟡 Ponto de Atenção</span>`;
+
+        const btnPdf = d.url_nota_pdf
+          ? `<a href="${d.url_nota_pdf}" target="_blank" class="text-xs font-semibold text-blue-600 hover:underline">Abrir Nota Fiscal (PDF) ↗</a>`
+          : `<span class="text-xs text-slate-400">Sem PDF anexo</span>`;
+
+        return `
+          <div class="bg-white rounded-xl p-5 shadow-xs border border-slate-200">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${selo}
+                <span class="text-xs font-semibold text-slate-500">${d.data_emissao || "Data N/D"} • ${d.macro_categoria || d.categoria}</span>
+              </div>
+              <strong class="text-lg font-extrabold text-slate-900">${fmtBRL(d.valor)}</strong>
+            </div>
+
+            <div class="mb-2">
+              <button onclick="abrirPerfil(${p.id})" class="font-bold text-slate-900 hover:text-blue-600 text-sm text-left">
+                ${p.nome} <span class="text-slate-500 font-normal">(${p.partido}${p.uf ? "/" + p.uf : ""})</span>
+              </button>
+              <p class="text-xs text-slate-500">Fornecedor: <strong>${d.fornecedor_nome}</strong></p>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-700 leading-relaxed mb-3">
+              <strong>Parecer da Auditoria IA:</strong> ${d.resumo_ia || "Sem observações."}
+            </div>
+
+            <div class="flex justify-between items-center">
+              <span class="text-[11px] text-slate-400">${d.tipo_alerta || ""}</span>
+              ${btnPdf}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function abrirPerfil(id) {
+      const p = todosPerfis.find(item => item.id === id);
+      if (!p) return;
+
+      const cats = p.gastos_por_categoria || {};
+      const totalCota = Number(p.total_cota || 0);
+      const totalGab = Number(p.total_verba_gabinete || 0);
+      const notasParlamentar = todasDespesas.filter(d => d.parlamentar_id === id);
+
+      const barrasHtml = Object.entries(cats)
+        .sort((a, b) => b[1] - a[1])
+        .map(([cat, val]) => {
+          const pct = totalCota > 0 ? Math.min(100, Math.round((val / totalCota) * 100)) : 0;
+          return `
+            <div class="mb-3">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="font-semibold text-slate-700">${cat}</span>
+                <span class="font-bold text-slate-900">${fmtBRL(val)} (${pct}%)</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-2">
+                <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join("") || `<p class="text-xs text-slate-400">Detalhamento por categoria ainda não consolidado.</p>`;
+
+      document.getElementById("modal-conteudo").innerHTML = `
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-5">
+          <div class="flex items-center gap-4">
+            ${avatarHtml(p, "w-16 h-16")}
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600">${p.tipo_perfil} • ${p.casa}</span>
+              <h2 class="text-xl font-extrabold text-slate-900">${p.nome}</h2>
+              <p class="text-sm text-slate-500">${p.partido} ${p.uf ? "• " + p.uf : ""}</p>
+            </div>
+          </div>
+          <button onclick="fecharPerfil()" class="text-slate-400 hover:text-slate-800 font-bold text-xl px-2">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <span class="text-xs text-slate-500 block">Total Cota Parlamentar (2026)</span>
+            <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(totalCota)}</strong>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <span class="text-xs text-slate-500 block">Verba de Gabinete (Pessoal)</span>
+            <strong class="text-2xl font-extrabold text-slate-900">${totalGab > 0 ? fmtBRL(totalGab) : "Em breve"}</strong>
+          </div>
+        </div>
+
+        <h3 class="font-bold text-sm text-slate-900 mb-3">Gastos por Macro-Categoria</h3>
+        <div class="mb-6">${barrasHtml}</div>
+
+        <h3 class="font-bold text-sm text-slate-900 mb-3">Notas Auditadas deste Perfil (${notasParlamentar.length})</h3>
+        <div class="space-y-2 max-h-60 overflow-y-auto">
+          ${notasParlamentar.map(n => `
+            <div class="p-3 rounded-lg border border-slate-200 text-xs flex justify-between items-center gap-2">
+              <div>
+                <span class="font-bold">${n.status_auditoria === 'IRREGULAR' ? '🔴' : n.status_auditoria === 'OK' ? '🟢' : '🟡'} ${n.fornecedor_nome}</span>
+                <p class="text-slate-500 mt-0.5">${n.resumo_ia || n.categoria}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <strong class="block">${fmtBRL(n.valor)}</strong>
+                ${n.url_nota_pdf ? `<a href="${n.url_nota_pdf}" target="_blank" class="text-blue-600 underline">PDF</a>` : ""}
+              </div>
+            </div>
+          `).join("") || `<p class="text-xs text-slate-400">Nenhuma nota individual auditada para este perfil ainda.</p>`}
+        </div>
+      `;
+
+      const modal = document.getElementById("modal-perfil");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function fecharPerfil() {
+      const modal = document.getElementById("modal-perfil");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    inicializar();
+  </script>
+</body>
+</html>
