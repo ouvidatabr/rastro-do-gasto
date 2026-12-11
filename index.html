@@ -14,7 +14,6 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- Navbar -->
   <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div class="flex items-center gap-3">
@@ -30,13 +29,12 @@
           <strong id="kpi-perfis" class="text-white ml-1">—</strong>
         </div>
         <div class="bg-slate-800 px-3 py-1.5 rounded-lg">
-          <span class="text-slate-400">Total Cota (2026):</span>
+          <span class="text-slate-400">Total Gasto em 2026:</span>
           <strong id="kpi-total" class="text-emerald-400 ml-1">—</strong>
         </div>
       </div>
     </div>
 
-    <!-- Navegação Principal -->
     <nav class="bg-white text-slate-600 border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 flex gap-6 overflow-x-auto text-sm">
         <button onclick="mudarAba('ranking')" id="tab-ranking" class="py-3.5 whitespace-nowrap tab-active">
@@ -52,14 +50,12 @@
     </nav>
   </header>
 
-  <!-- Conteúdo Principal -->
   <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
 
-    <!-- ABA 1: RANKING GERAL -->
     <section id="sec-ranking">
       <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
         <input id="busca-ranking" type="text" oninput="renderizarRanking()"
-          placeholder="Buscar por nome, partido (ex: PT, PL) ou UF..."
+          placeholder="Buscar por nome, partido (ex: PT, PL, UNIÃO) ou UF..."
           class="border border-slate-300 rounded-lg px-3.5 py-2 text-sm w-full md:w-96 focus:outline-none focus:ring-2 focus:ring-blue-500" />
 
         <div class="flex flex-wrap gap-2">
@@ -80,7 +76,6 @@
       </div>
     </section>
 
-    <!-- ABA 2: ÚLTIMOS LANÇAMENTOS -->
     <section id="sec-lancamentos" class="hidden">
       <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3 justify-between items-start md:items-center">
         <div>
@@ -88,10 +83,10 @@
           <p class="text-xs text-slate-500">Leitura automática dos comprovantes fiscais recentes pela IA</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button onclick="filtrarStatus('TODOS')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white" data-status="TODOS">Todos</button>
-          <button onclick="filtrarStatus('IRREGULAR')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-800" data-status="IRREGULAR">Irregularidades</button>
-          <button onclick="filtrarStatus('ATENCAO')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-800" data-status="ATENCAO">Ponto de Atenção</button>
-          <button onclick="filtrarStatus('OK')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-100 text-emerald-800" data-status="OK">Aparenta OK</button>
+          <button onclick="filtrarStatus('TODOS')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Todos</button>
+          <button onclick="filtrarStatus('IRREGULAR')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-800">Irregularidades</button>
+          <button onclick="filtrarStatus('ATENCAO')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-800">Ponto de Atenção</button>
+          <button onclick="filtrarStatus('OK')" class="btn-status px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-100 text-emerald-800">Aparenta OK</button>
         </div>
       </div>
 
@@ -100,7 +95,6 @@
       </div>
     </section>
 
-    <!-- ABA 3: LIDERANÇAS PARTIDÁRIAS -->
     <section id="sec-liderancas" class="hidden">
       <div class="mb-4">
         <h2 class="text-lg font-bold text-slate-900">Gastos Agrupados por Liderança Partidária</h2>
@@ -111,16 +105,12 @@
 
   </main>
 
-  <!-- MODAL DE PERFIL DETALHADO (DEPUTADO / SENADOR / LIDERANÇA) -->
-  <div id="modal-perfil" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+  <div id="modal-perfil" onclick="if(event.target===this) fecharPerfil()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
       <div id="modal-conteudo" class="p-6"></div>
     </div>
   </div>
   <script>
-    // =========================================================================
-    // CONFIGURAÇÃO DO SUPABASE (Cole aqui a URL e a chave pública sb_publishable_...)
-    // =========================================================================
     const SUPABASE_URL = "https://pnuqtggtivoctqorvlkh.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_EBZIYVbw5SQEQ7OM4ML46Q_lrTDg2wb";
 
@@ -132,6 +122,30 @@
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+    const PARTIDO_BRAND = {
+      "PT": { bg: "#cc0000", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/PT_%28Brazil%29_logo_2021.svg/200px-PT_%28Brazil%29_logo_2021.svg.png" },
+      "PL": { bg: "#1e3a8a", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/Logo_Partido_Liberal.png/200px-Logo_Partido_Liberal.png" },
+      "UNIÃO": { bg: "#1d4ed8", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Uniao_Brasil_logo.png/200px-Uniao_Brasil_logo.png" },
+      "PP": { bg: "#0284c7", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/86/Progressistas_logo.png/200px-Progressistas_logo.png" },
+      "PSD": { bg: "#ea580c", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/PSD_logo_%28Brazil%29.png/200px-PSD_logo_%28Brazil%29.png" },
+      "MDB": { bg: "#15803d", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/96/MDB_logo.png/200px-MDB_logo.png" },
+      "REPUBLICANOS": { bg: "#1e40af", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Republicanos_logo.png/200px-Republicanos_logo.png" },
+      "PDT": { bg: "#b91c1c", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/PDT_logo.png/200px-PDT_logo.png" },
+      "PSB": { bg: "#dc2626", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/PSB_logo.png/200px-PSB_logo.png" },
+      "PSOL": { bg: "#eab308", txt: "#0f172a", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/PSOL_logo.png/200px-PSOL_logo.png" },
+      "PSDB": { bg: "#0369a1", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/PSDB_logo.png/200px-PSDB_logo.png" },
+      "PODE": { bg: "#16a34a", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/26/Podemos_%28Brasil%29_logo.png/200px-Podemos_%28Brasil%29_logo.png" },
+      "NOVO": { bg: "#f97316", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Partido_Novo_logo.svg/200px-Partido_Novo_logo.svg.png" }
+    };
+
+    function obterBrandPartido(siglaRaw) {
+      const s = (siglaRaw || "").toUpperCase().trim();
+      for (const key of Object.keys(PARTIDO_BRAND)) {
+        if (s === key || s.includes(key)) return { sigla: key, ...PARTIDO_BRAND[key] };
+      }
+      return { sigla: s.slice(0, 6) || "LID", bg: "#312e81", txt: "#ffffff", logo: "" };
+    }
+
     async function inicializar() {
       const [{ data: perfis }, { data: despesas }] = await Promise.all([
         db.from("parlamentares").select("*").order("total_cota", { ascending: false }),
@@ -141,12 +155,10 @@
       todosPerfis = perfis || [];
       todasDespesas = despesas || [];
 
-      // Preenche KPIs do topo
       document.getElementById("kpi-perfis").textContent = todosPerfis.length;
       const somaTotal = todosPerfis.reduce((acc, p) => acc + Number(p.total_cota || 0), 0);
       document.getElementById("kpi-total").textContent = fmtBRL(somaTotal);
 
-      // Preenche filtro de UFs
       const ufs = [...new Set(todosPerfis.map(p => p.uf).filter(Boolean))].sort();
       const selUf = document.getElementById("filtro-uf");
       ufs.forEach(uf => {
@@ -169,11 +181,20 @@
     }
 
     function avatarHtml(p, tamanho = "w-14 h-14") {
-      if (p.foto_url) {
-        return `<img src="${p.foto_url}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" class="${tamanho} rounded-full object-cover border border-slate-200 bg-slate-100" />
-                <div style="display:none" class="${tamanho} rounded-full bg-slate-800 text-white font-bold items-center justify-center text-sm">${(p.partido || p.nome).slice(0, 3)}</div>`;
+      if (p.tipo_perfil === "Lideranca") {
+        const b = obterBrandPartido(p.partido || p.nome);
+        if (b.logo) {
+          return `<div class="${tamanho} rounded-full border border-slate-200 bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                    <img src="${b.logo}" onerror="this.parentElement.innerHTML='<span style=\\'color:${b.bg}\\' class=\\'font-extrabold text-xs\\'>${b.sigla}</span>'" class="w-full h-full object-contain" />
+                  </div>`;
+        }
+        return `<div style="background:${b.bg};color:${b.txt}" class="${tamanho} rounded-full font-extrabold flex items-center justify-center text-xs shrink-0 shadow-2xs">${b.sigla}</div>`;
       }
-      return `<div class="${tamanho} rounded-full bg-indigo-900 text-white font-bold flex items-center justify-center text-sm shrink-0">${(p.partido || "LID").slice(0, 4)}</div>`;
+      if (p.foto_url) {
+        return `<img src="${p.foto_url}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" class="${tamanho} rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
+                <div style="display:none" class="${tamanho} rounded-full bg-slate-800 text-white font-bold items-center justify-center text-sm shrink-0">${(p.partido || p.nome).slice(0, 3)}</div>`;
+      }
+      return `<div class="${tamanho} rounded-full bg-slate-800 text-white font-bold flex items-center justify-center text-sm shrink-0">${(p.partido || "SEN").slice(0, 4)}</div>`;
     }
 
     function renderizarRanking() {
@@ -213,7 +234,7 @@
             </div>
             <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <div>
-                <span class="text-slate-400 block">Cota Parlamentar</span>
+                <span class="text-slate-400 block">Total Gasto em 2026</span>
                 <strong class="text-base font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
               </div>
               <span class="text-blue-600 font-semibold">Ver dossiê →</span>
@@ -232,14 +253,16 @@
       }
       container.innerHTML = liderancas.map((p, idx) => `
         <div onclick="abrirPerfil(${p.id})" class="bg-white rounded-xl p-5 shadow-xs border border-purple-200 hover:border-purple-500 transition cursor-pointer">
-          <div class="flex items-center justify-between mb-3">
-            <span class="bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-md">#${idx + 1} Bancada / Liderança</span>
-            <span class="text-xs font-bold text-slate-500">${p.partido}</span>
+          <div class="flex items-center gap-3.5 mb-3">
+            ${avatarHtml(p, "w-14 h-14")}
+            <div class="min-w-0 flex-1">
+              <span class="bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded">#${idx + 1} Bancada • ${p.partido}</span>
+              <h3 class="font-bold text-slate-900 text-sm mt-1 truncate">${p.nome}</h3>
+            </div>
           </div>
-          <h3 class="font-bold text-slate-900 text-base mb-3">${p.nome}</h3>
           <div class="pt-3 border-t border-slate-100 flex justify-between items-end">
             <div>
-              <span class="text-xs text-slate-400 block">Total Gasto pela Liderança</span>
+              <span class="text-xs text-slate-400 block">Total Gasto em 2026</span>
               <strong class="text-lg font-extrabold text-slate-900">${fmtBRL(p.total_cota)}</strong>
             </div>
             <span class="text-purple-700 text-xs font-semibold">Detalhar →</span>
@@ -310,6 +333,15 @@
       }).join("");
     }
 
+    function toggleCategoria(idx) {
+      const el = document.getElementById(`cat-forn-${idx}`);
+      const seta = document.getElementById(`cat-seta-${idx}`);
+      if (!el) return;
+      const aberto = !el.classList.contains("hidden");
+      el.classList.toggle("hidden", aberto);
+      if (seta) seta.textContent = aberto ? "▾" : "▴";
+    }
+
     function abrirPerfil(id) {
       const p = todosPerfis.find(item => item.id === id);
       if (!p) return;
@@ -319,22 +351,49 @@
       const totalGab = Number(p.total_verba_gabinete || 0);
       const notasParlamentar = todasDespesas.filter(d => d.parlamentar_id === id);
 
-      const barrasHtml = Object.entries(cats)
-        .sort((a, b) => b[1] - a[1])
-        .map(([cat, val]) => {
-          const pct = totalCota > 0 ? Math.min(100, Math.round((val / totalCota) * 100)) : 0;
-          return `
-            <div class="mb-3">
-              <div class="flex justify-between text-xs mb-1">
-                <span class="font-semibold text-slate-700">${cat}</span>
-                <span class="font-bold text-slate-900">${fmtBRL(val)} (${pct}%)</span>
+      const entriesOrdenadas = Object.entries(cats)
+        .map(([cat, raw]) => {
+          const val = typeof raw === "number" ? raw : Number(raw.total || 0);
+          const fornecedores = typeof raw === "object" && raw.fornecedores ? raw.fornecedores : [];
+          return { cat, val, fornecedores };
+        })
+        .sort((a, b) => b.val - a.val);
+
+      const barrasHtml = entriesOrdenadas.map((item, idx) => {
+        const pct = totalCota > 0 ? Math.min(100, Math.round((item.val / totalCota) * 100)) : 0;
+        const listaFornsHtml = item.fornecedores.length
+          ? item.fornecedores.map(f => `
+              <div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0 text-xs">
+                <div class="min-w-0 pr-2">
+                  <span class="font-semibold text-slate-800 block truncate">${f.nome}</span>
+                  <span class="text-[11px] text-slate-400">${f.cnpj ? "CNPJ/CPF: " + f.cnpj + " • " : ""}${f.qtd || 1} lançamento(s)</span>
+                </div>
+                <strong class="text-slate-900 shrink-0">${fmtBRL(f.total)}</strong>
+              </div>
+            `).join("")
+          : `<p class="text-xs text-slate-400 py-1">Rode a atualização do robô para carregar os fornecedores desta categoria.</p>`;
+
+        return `
+          <div class="mb-3 border border-slate-200 rounded-xl p-3 hover:border-blue-300 transition bg-white">
+            <button type="button" onclick="toggleCategoria(${idx})" class="w-full text-left">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                  ${item.cat}
+                  <span id="cat-seta-${idx}" class="text-blue-600 text-sm">▾</span>
+                </span>
+                <span class="font-extrabold text-slate-900">${fmtBRL(item.val)} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
               </div>
               <div class="w-full bg-slate-100 rounded-full h-2">
                 <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
               </div>
+            </button>
+            <div id="cat-forn-${idx}" class="hidden mt-3 pt-2.5 border-t border-slate-100 bg-slate-50/70 rounded-lg px-3 py-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Principais Fornecedores nesta Categoria</span>
+              ${listaFornsHtml}
             </div>
-          `;
-        }).join("") || `<p class="text-xs text-slate-400">Detalhamento por categoria ainda não consolidado.</p>`;
+          </div>
+        `;
+      }).join("") || `<p class="text-xs text-slate-400">Detalhamento por categoria ainda não consolidado.</p>`;
 
       document.getElementById("modal-conteudo").innerHTML = `
         <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-5">
@@ -351,7 +410,7 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <span class="text-xs text-slate-500 block">Total Cota Parlamentar (2026)</span>
+            <span class="text-xs text-slate-500 block">Total Gasto em 2026</span>
             <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(totalCota)}</strong>
           </div>
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
@@ -360,7 +419,10 @@
           </div>
         </div>
 
-        <h3 class="font-bold text-sm text-slate-900 mb-3">Gastos por Macro-Categoria</h3>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-sm text-slate-900">Gastos por Macro-Categoria</h3>
+          <span class="text-[11px] text-slate-400">Clique em uma categoria para ver os fornecedores</span>
+        </div>
         <div class="mb-6">${barrasHtml}</div>
 
         <h3 class="font-bold text-sm text-slate-900 mb-3">Notas Auditadas deste Perfil (${notasParlamentar.length})</h3>
