@@ -105,9 +105,17 @@
 
   </main>
 
-  <div id="modal-perfil" onclick="if(event.target===this) fecharPerfil()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+  <!-- Modal Principal do Dossiê -->
+  <div id="modal-perfil" onclick="if(event.target===this) fecharPerfil()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-40">
     <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
       <div id="modal-conteudo" class="p-6"></div>
+    </div>
+  </div>
+
+  <!-- Popup Secundário: Extrato Detalhado por CNPJ -->
+  <div id="modal-cnpj" onclick="if(event.target===this) fecharCnpj()" class="fixed inset-0 bg-slate-950/75 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl border border-slate-300">
+      <div id="modal-cnpj-conteudo" class="p-6"></div>
     </div>
   </div>
   <script>
@@ -119,8 +127,44 @@
     let todosPerfis = [];
     let todasDespesas = [];
     let statusFiltroAtual = "TODOS";
+    let subcategoriasAtuaisModal = [];
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const fmtPct = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+    const fmtCnpj = (c) => {
+      const s = String(c || "").replace(/\D/g, "");
+      if (s.length === 14) return s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+      if (s.length === 11) return s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+      return s || "Não informado";
+    };
+
+    // Tetos mensais oficiais da Cota Parlamentar por UF (multiplicados por 12 meses para referência anual)
+    const TETO_MENSAL_CAMARA = {
+      DF: 36582.46, GO: 41304.12, MG: 42032.56, TO: 44816.82, MS: 45418.78,
+      MT: 45421.74, RJ: 41676.80, SP: 42837.94, ES: 43217.71, PR: 44643.84,
+      SC: 45646.94, RS: 46750.33, BA: 44804.65, SE: 45933.06, AL: 46737.90,
+      PE: 47350.09, PB: 47826.36, RN: 48526.45, CE: 48245.57, PI: 46888.65,
+      MA: 47964.23, PA: 48021.25, AP: 49168.58, AM: 49363.92, RO: 49466.29,
+      AC: 50278.95, RR: 51406.33
+    };
+
+    const TETO_MENSAL_SENADO = {
+      DF: 26835.10, GO: 34410.00, MG: 35880.00, TO: 41100.00, MS: 41350.00,
+      MT: 41580.00, RJ: 35540.00, SP: 36720.00, ES: 37100.00, PR: 39480.00,
+      SC: 40720.00, RS: 41890.00, BA: 39820.00, SE: 41490.00, AL: 42110.00,
+      PE: 42650.00, PB: 42910.00, RN: 43220.00, CE: 43180.00, PI: 42290.00,
+      MA: 43050.00, PA: 43190.00, AP: 44120.00, AM: 44290.00, RO: 44180.00,
+      AC: 44310.00, RR: 44490.00
+    };
+
+    function obterTetoAnual(p) {
+      if (p.tipo_perfil === "Lideranca") return 0;
+      const uf = (p.uf || "").toUpperCase();
+      if (p.casa === "Senado") {
+        return (TETO_MENSAL_SENADO[uf] || 40000) * 12;
+      }
+      return (TETO_MENSAL_CAMARA[uf] || 45000) * 12;
+    }
 
     const PARTIDO_BRAND = {
       "PT": { bg: "#cc0000", txt: "#ffffff", logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/PT_%28Brazil%29_logo_2021.svg/200px-PT_%28Brazil%29_logo_2021.svg.png" },
@@ -333,13 +377,67 @@
       }).join("");
     }
 
-    function toggleCategoria(idx) {
-      const el = document.getElementById(`cat-forn-${idx}`);
-      const seta = document.getElementById(`cat-seta-${idx}`);
+    function toggleSubcategoria(idx) {
+      const el = document.getElementById(`subcat-cnpjs-${idx}`);
+      const seta = document.getElementById(`subcat-seta-${idx}`);
       if (!el) return;
       const aberto = !el.classList.contains("hidden");
       el.classList.toggle("hidden", aberto);
       if (seta) seta.textContent = aberto ? "▾" : "▴";
+    }
+
+    function abrirExtratoCnpj(subcatIdx, cnpjIdx) {
+      const subcatObj = subcategoriasAtuaisModal[subcatIdx];
+      if (!subcatObj) return;
+      const grupoCnpj = subcatObj.fornecedores[cnpjIdx];
+      if (!grupoCnpj) return;
+
+      const notas = grupoCnpj.notas || [];
+      const listaNotasHtml = notas.length
+        ? notas.map(n => `
+            <div class="p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 bg-slate-50/60 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="bg-slate-200 text-slate-700 text-[11px] font-bold px-2 py-0.5 rounded">${n.data || "Data N/D"}</span>
+                  <strong class="text-sm font-extrabold text-slate-900">${fmtBRL(n.valor)}</strong>
+                </div>
+                <p class="text-xs text-slate-600 truncate">${n.desc || subcatObj.cat}</p>
+              </div>
+              ${n.url
+                ? `<a href="${n.url}" target="_blank" rel="noopener" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition">
+                     Abrir Nota ↗
+                   </a>`
+                : `<span class="shrink-0 text-[11px] text-slate-400 italic">Sem PDF</span>`
+              }
+            </div>
+          `).join("")
+        : `<p class="text-xs text-slate-500 py-4 text-center">Rode a atualização do robô para carregar as notas individuais deste CNPJ.</p>`;
+
+      document.getElementById("modal-cnpj-conteudo").innerHTML = `
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-4 mb-4">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600">${subcatObj.cat}</span>
+            <h3 class="text-lg font-extrabold text-slate-900 mt-0.5">${grupoCnpj.nome}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              CNPJ/CPF: <strong>${fmtCnpj(grupoCnpj.cnpj)}</strong> • ${grupoCnpj.qtd} lançamento(s) • Total: <strong class="text-slate-900">${fmtBRL(grupoCnpj.total)}</strong>
+            </p>
+          </div>
+          <button onclick="fecharCnpj()" class="text-slate-400 hover:text-slate-800 font-bold text-xl px-2">✕</button>
+        </div>
+
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Histórico de Notas por Data</h4>
+        <div class="space-y-2.5">${listaNotasHtml}</div>
+      `;
+
+      const popup = document.getElementById("modal-cnpj");
+      popup.classList.remove("hidden");
+      popup.classList.add("flex");
+    }
+
+    function fecharCnpj() {
+      const popup = document.getElementById("modal-cnpj");
+      popup.classList.add("hidden");
+      popup.classList.remove("flex");
     }
 
     function abrirPerfil(id) {
@@ -348,10 +446,12 @@
 
       const cats = p.gastos_por_categoria || {};
       const totalCota = Number(p.total_cota || 0);
-      const totalGab = Number(p.total_verba_gabinete || 0);
+      const tetoAnual = obterTetoAnual(p);
+      const baseReferencia = tetoAnual > 0 ? tetoAnual : totalCota;
+      const pctTotalCota = tetoAnual > 0 ? (totalCota / tetoAnual) * 100 : 100;
       const notasParlamentar = todasDespesas.filter(d => d.parlamentar_id === id);
 
-      const entriesOrdenadas = Object.entries(cats)
+      subcategoriasAtuaisModal = Object.entries(cats)
         .map(([cat, raw]) => {
           const val = typeof raw === "number" ? raw : Number(raw.total || 0);
           const fornecedores = typeof raw === "object" && raw.fornecedores ? raw.fornecedores : [];
@@ -359,41 +459,76 @@
         })
         .sort((a, b) => b.val - a.val);
 
-      const barrasHtml = entriesOrdenadas.map((item, idx) => {
-        const pct = totalCota > 0 ? Math.min(100, Math.round((item.val / totalCota) * 100)) : 0;
-        const listaFornsHtml = item.fornecedores.length
-          ? item.fornecedores.map(f => `
-              <div class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0 text-xs">
-                <div class="min-w-0 pr-2">
-                  <span class="font-semibold text-slate-800 block truncate">${f.nome}</span>
-                  <span class="text-[11px] text-slate-400">${f.cnpj ? "CNPJ/CPF: " + f.cnpj + " • " : ""}${f.qtd || 1} lançamento(s)</span>
+      const barrasHtml = subcategoriasAtuaisModal.map((item, idx) => {
+        const pctRef = baseReferencia > 0 ? (item.val / baseReferencia) * 100 : 0;
+        const larguraBarra = Math.min(100, Math.max(pctRef > 0 ? 1.5 : 0, pctRef));
+
+        const listaCnpjsHtml = item.fornecedores.length
+          ? item.fornecedores.map((f, fIdx) => `
+              <button type="button" onclick="abrirExtratoCnpj(${idx}, ${fIdx})"
+                class="w-full text-left flex items-center justify-between py-2 px-2.5 rounded-lg hover:bg-blue-50 border-b border-slate-100 last:border-0 transition group">
+                <div class="min-w-0 pr-3">
+                  <span class="font-bold text-slate-800 group-hover:text-blue-700 text-xs block truncate">${f.nome}</span>
+                  <span class="text-[11px] text-slate-500">CNPJ/CPF: <strong>${fmtCnpj(f.cnpj)}</strong> • ${f.qtd || 1} nota(s)</span>
                 </div>
-                <strong class="text-slate-900 shrink-0">${fmtBRL(f.total)}</strong>
-              </div>
+                <div class="text-right shrink-0 flex items-center gap-2">
+                  <strong class="text-xs font-extrabold text-slate-900">${fmtBRL(f.total)}</strong>
+                  <span class="text-[11px] font-semibold text-blue-600 group-hover:translate-x-0.5 transition">Ver notas →</span>
+                </div>
+              </button>
             `).join("")
-          : `<p class="text-xs text-slate-400 py-1">Rode a atualização do robô para carregar os fornecedores desta categoria.</p>`;
+          : `<p class="text-xs text-slate-400 py-1">Rode a atualização do robô para carregar o agrupamento por CNPJ.</p>`;
 
         return `
-          <div class="mb-3 border border-slate-200 rounded-xl p-3 hover:border-blue-300 transition bg-white">
-            <button type="button" onclick="toggleCategoria(${idx})" class="w-full text-left">
-              <div class="flex justify-between items-center text-xs mb-1.5">
+          <div class="mb-3 border border-slate-200 rounded-xl p-3.5 hover:border-blue-300 transition bg-white">
+            <button type="button" onclick="toggleSubcategoria(${idx})" class="w-full text-left">
+              <div class="flex justify-between items-start gap-2 text-xs mb-2">
                 <span class="font-bold text-slate-800 flex items-center gap-1.5">
                   ${item.cat}
-                  <span id="cat-seta-${idx}" class="text-blue-600 text-sm">▾</span>
+                  <span id="subcat-seta-${idx}" class="text-blue-600 text-sm">▾</span>
                 </span>
-                <span class="font-extrabold text-slate-900">${fmtBRL(item.val)} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+                <span class="font-extrabold text-slate-900 shrink-0">${fmtBRL(item.val)}</span>
               </div>
-              <div class="w-full bg-slate-100 rounded-full h-2">
-                <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
+
+              <!-- Barra com referência ao Teto Total Disponível + Porcentagem na lateral direita -->
+              <div class="flex items-center gap-3">
+                <div class="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                  <div class="bg-blue-600 h-2.5 rounded-full transition-all" style="width: ${larguraBarra}%"></div>
+                </div>
+                <span class="text-xs font-extrabold text-blue-700 w-14 text-right shrink-0">${fmtPct(pctRef)}</span>
               </div>
             </button>
-            <div id="cat-forn-${idx}" class="hidden mt-3 pt-2.5 border-t border-slate-100 bg-slate-50/70 rounded-lg px-3 py-2">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Principais Fornecedores nesta Categoria</span>
-              ${listaFornsHtml}
+
+            <div id="subcat-cnpjs-${idx}" class="hidden mt-3 pt-2.5 border-t border-slate-100 bg-slate-50/80 rounded-lg px-2 py-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block px-2 mb-1.5">
+                Gastos Agrupados por CNPJ (Clique para abrir as notas por data)
+              </span>
+              ${listaCnpjsHtml}
             </div>
           </div>
         `;
-      }).join("") || `<p class="text-xs text-slate-400">Detalhamento por categoria ainda não consolidado.</p>`;
+      }).join("") || `<p class="text-xs text-slate-400">Detalhamento por subcategoria ainda não consolidado.</p>`;
+
+      const cardTetoHtml = tetoAnual > 0
+        ? `
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <span class="text-xs text-slate-500 block">Teto Anual da Cota (${p.uf})</span>
+            <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(tetoAnual)}</strong>
+            <div class="flex items-center gap-2 mt-2">
+              <div class="flex-1 bg-slate-200 rounded-full h-1.5">
+                <div class="${pctTotalCota > 100 ? 'bg-red-600' : 'bg-emerald-600'} h-1.5 rounded-full" style="width: ${Math.min(100, pctTotalCota)}%"></div>
+              </div>
+              <span class="text-[11px] font-bold ${pctTotalCota > 100 ? 'text-red-600' : 'text-emerald-700'}">${fmtPct(pctTotalCota)} usado</span>
+            </div>
+          </div>
+        `
+        : `
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <span class="text-xs text-slate-500 block">Regime da Cota</span>
+            <strong class="text-lg font-extrabold text-slate-900">Cota de Bancada Partidária</strong>
+            <span class="text-[11px] text-slate-400 block mt-1">Limite proporcional ao tamanho da bancada</span>
+          </div>
+        `;
 
       document.getElementById("modal-conteudo").innerHTML = `
         <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-5">
@@ -410,22 +545,20 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
           <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <span class="text-xs text-slate-500 block">Total Gasto em 2026</span>
+            <span class="text-xs text-slate-500 block">Total Gasto na Cota (2026)</span>
             <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(totalCota)}</strong>
+            <span class="text-[11px] text-slate-400 block mt-1">Soma líquida reembolsada nas subcategorias</span>
           </div>
-          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <span class="text-xs text-slate-500 block">Verba de Gabinete (Pessoal)</span>
-            <strong class="text-2xl font-extrabold text-slate-900">${totalGab > 0 ? fmtBRL(totalGab) : "Em breve"}</strong>
-          </div>
+          ${cardTetoHtml}
         </div>
 
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-bold text-sm text-slate-900">Gastos por Macro-Categoria</h3>
-          <span class="text-[11px] text-slate-400">Clique em uma categoria para ver os fornecedores</span>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+          <h3 class="font-bold text-sm text-slate-900">Subcategorias da Cota (% sobre o Teto Disponível)</h3>
+          <span class="text-[11px] text-slate-400">Clique na subcategoria para abrir os CNPJs</span>
         </div>
         <div class="mb-6">${barrasHtml}</div>
 
-        <h3 class="font-bold text-sm text-slate-900 mb-3">Notas Auditadas deste Perfil (${notasParlamentar.length})</h3>
+        <h3 class="font-bold text-sm text-slate-900 mb-3">Notas Auditadas Recentemente pela IA (${notasParlamentar.length})</h3>
         <div class="space-y-2 max-h-60 overflow-y-auto">
           ${notasParlamentar.map(n => `
             <div class="p-3 rounded-lg border border-slate-200 text-xs flex justify-between items-center gap-2">
