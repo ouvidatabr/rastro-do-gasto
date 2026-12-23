@@ -46,6 +46,9 @@
         <button onclick="mudarAba('liderancas')" id="tab-liderancas" class="py-3.5 whitespace-nowrap hover:text-slate-900">
           Lideranças Partidárias
         </button>
+        <button onclick="mudarAba('recap')" id="tab-recap" class="py-3.5 whitespace-nowrap hover:text-slate-900">
+          Recap / Wrapped
+        </button>
       </div>
     </nav>
   </header>
@@ -103,6 +106,35 @@
       <div id="lista-liderancas" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
+    <section id="sec-recap" class="hidden space-y-6">
+      <div class="bg-slate-900 text-white p-5 rounded-2xl shadow-md flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-widest text-blue-400">Review Parlamentar</span>
+          <h2 class="text-2xl font-extrabold tracking-tight">Wrapped da Cota Parlamentar</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Amostra de validação: Top 100 PDFs por categoria + 100% dos voos (Câmara)</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <select id="recap-casa" onchange="renderizarRecap()" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="Camara">Câmara dos Deputados</option>
+          </select>
+          <select id="recap-mes" onchange="renderizarRecap()" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="TODOS">Todos os meses (2026)</option>
+            <option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option>
+            <option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option>
+            <option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option>
+            <option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option>
+          </select>
+          <select id="recap-uf" onchange="renderizarRecap()" class="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="TODAS">Todos os Estados (UF)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="recap-cards" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <p class="text-slate-500 text-sm col-span-full text-center py-12">Carregando dados do Recap...</p>
+      </div>
+    </section>
+
   </main>
 
   <!-- Modal Principal do Dossiê -->
@@ -126,9 +158,11 @@
 
     let todosPerfis = [];
     let todasDespesas = [];
+    let todosRecap = [];
     let statusFiltroAtual = "TODOS";
     let perfilAtualModal = null;
     let subcategoriasAtuaisModal = [];
+    const SALARIO_MINIMO_REF = 1518;
 
     const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const fmtPct = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
@@ -166,7 +200,6 @@
       return (TETO_MENSAL_CAMARA[uf] || 45000) * 12;
     }
 
-    // Calcula percentual de consumo e devolve o degradê de cor correspondente
     function obterIndicadorConsumo(p, maxLideranca = 0) {
       const gasto = Number(p.total_cota || 0);
       if (p.tipo_perfil === "Lideranca") {
@@ -262,10 +295,11 @@
       renderizarRanking();
       renderizarLancamentos();
       renderizarLiderancas();
+      carregarRecap();
     }
 
     function mudarAba(aba) {
-      ["ranking", "lancamentos", "liderancas"].forEach(id => {
+      ["ranking", "lancamentos", "liderancas", "recap"].forEach(id => {
         document.getElementById(`sec-${id}`).classList.toggle("hidden", id !== aba);
         document.getElementById(`tab-${id}`).classList.toggle("tab-active", id === aba);
       });
@@ -343,7 +377,6 @@
                 </span>
               </div>
 
-              <!-- Barra de progresso com degradê baseado no percentual gasto -->
               <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden mb-2">
                 <div class="h-2 rounded-full transition-all" style="width: ${larguraBarra}%; background: ${ind.gradiente};"></div>
               </div>
@@ -695,6 +728,196 @@
       const modal = document.getElementById("modal-perfil");
       modal.classList.add("hidden");
       modal.classList.remove("flex");
+    }
+
+    async function carregarRecap() {
+      const { data } = await db.from("recap_itens").select("*").limit(5000);
+      todosRecap = data || [];
+      const ufs = [...new Set(todosRecap.map(r => r.uf).filter(Boolean))].sort();
+      const sel = document.getElementById("recap-uf");
+      if (sel) {
+        ufs.forEach(uf => {
+          const opt = document.createElement("option");
+          opt.value = uf; opt.textContent = uf;
+          sel.appendChild(opt);
+        });
+      }
+      renderizarRecap();
+    }
+
+    function linkNotaBtn(url, label = "Ver nota ↗") {
+      return url
+        ? `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">${label}</a>`
+        : `<span class="text-[11px] opacity-70">Sem PDF</span>`;
+    }
+
+    function renderizarRecap() {
+      const mes = document.getElementById("recap-mes").value;
+      const uf = document.getElementById("recap-uf").value;
+      const itens = todosRecap.filter(r =>
+        (mes === "TODOS" || String(r.mes) === mes) &&
+        (uf === "TODAS" || r.uf === uf)
+      );
+
+      const container = document.getElementById("recap-cards");
+      if (!itens.length) {
+        container.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">Nenhum dado encontrado para este filtro.</p>`;
+        return;
+      }
+
+      const comb = itens.filter(r => r.categoria === "COMBUSTIVEL");
+      const totalLitros = comb.reduce((a, b) => a + Number(b.litros || 0), 0);
+      const totalComb = comb.reduce((a, b) => a + Number(b.valor || 0), 0);
+      const depsComb = new Set(comb.map(r => r.parlamentar_id)).size || 1;
+      const kmEstComb = totalLitros * 10;
+      const viagensBsbSp = Math.round(kmEstComb / 2030);
+      const maiorPrecoL = [...comb].filter(r => Number(r.preco_litro) > 0).sort((a, b) => b.preco_litro - a.preco_litro)[0];
+
+      const hosp = itens.filter(r => r.categoria === "HOSPEDAGEM");
+      const totalDiarias = hosp.reduce((a, b) => a + Number(b.diarias || 0), 0);
+      const totalHosp = hosp.reduce((a, b) => a + Number(b.valor || 0), 0);
+      const depsHosp = new Set(hosp.map(r => r.parlamentar_id)).size || 1;
+      const maiorDiaria = [...hosp].sort((a, b) => Number(b.valor_diaria || 0) - Number(a.valor_diaria || 0))[0];
+
+      const voos = itens.filter(r => r.categoria === "PASSAGEM");
+      const totalKmVoados = voos.reduce((a, b) => a + Number(b.km_voo || 0), 0);
+      const voltasMundo = (totalKmVoados / 40075).toFixed(1);
+      const depsVoo = new Set(voos.map(r => r.parlamentar_id)).size || 1;
+      const vooMaisLongo = [...voos].sort((a, b) => Number(b.km_voo || 0) - Number(a.km_voo || 0))[0];
+
+      const alim = itens.filter(r => r.categoria === "ALIMENTACAO");
+      const totalAlcool = alim.reduce((a, b) => a + Number(b.alcool_total || 0), 0);
+      const detAlcool = { cerveja: 0, vinho: 0, destilado: 0, drink: 0 };
+      alim.forEach(r => {
+        const d = r.alcool_detalhe || {};
+        detAlcool.cerveja += Number(d.cerveja || 0);
+        detAlcool.vinho += Number(d.vinho || 0);
+        detAlcool.destilado += Number(d.destilado || 0);
+        detAlcool.drink += Number(d.drink || 0);
+      });
+      const maiorAlcool = [...alim].filter(r => Number(r.alcool_total) > 0).sort((a, b) => b.alcool_total - a.alcool_total)[0];
+
+      const gastoPorDia = {};
+      let gastoFimDeSemana = 0;
+      let totalGeralRecap = 0;
+      const gastoPorFornecedor = {};
+      itens.forEach(r => {
+        const v = Number(r.valor || 0);
+        totalGeralRecap += v;
+        if (r.data_emissao) gastoPorDia[r.data_emissao] = (gastoPorDia[r.data_emissao] || 0) + v;
+        if (r.dia_semana === 5 || r.dia_semana === 6) gastoFimDeSemana += v;
+        if (r.fornecedor) gastoPorFornecedor[r.fornecedor] = (gastoPorFornecedor[r.fornecedor] || 0) + v;
+      });
+      const diaMaisCaro = Object.entries(gastoPorDia).sort((a, b) => b[1] - a[1])[0];
+      const topFornecedores = Object.entries(gastoPorFornecedor).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const salariosMinimos = Math.round(totalGeralRecap / SALARIO_MINIMO_REF);
+
+      container.innerHTML = `
+        <div class="rounded-2xl p-6 text-white shadow-lg bg-gradient-to-br from-amber-500 to-orange-700 flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest opacity-80">⛽ Combustíveis</span>
+            <h3 class="text-4xl font-extrabold mt-2">${Math.round(totalLitros).toLocaleString("pt-BR")} L</h3>
+            <p class="text-sm opacity-90 mt-1">${fmtBRL(totalComb)} gastos • Média de <strong>${fmtBRL(totalComb / depsComb)}</strong> por parlamentar</p>
+            <p class="text-xs bg-black/20 rounded-lg p-2.5 mt-3">≈ <strong>${Math.round(kmEstComb).toLocaleString("pt-BR")} km</strong> rodados (equivale a ~<strong>${viagensBsbSp}</strong> viagens ida e volta Brasília ↔ São Paulo)</p>
+          </div>
+          ${maiorPrecoL ? `
+            <div class="mt-4 pt-3 border-t border-white/20 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="opacity-75 block">Maior preço/litro:</span>
+                <strong>${fmtBRL(maiorPrecoL.preco_litro)}/L — ${maiorPrecoL.parlamentar_nome}</strong>
+              </div>
+              ${linkNotaBtn(maiorPrecoL.url_nota_pdf)}
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="rounded-2xl p-6 text-white shadow-lg bg-gradient-to-br from-indigo-600 to-blue-800 flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest opacity-80">🏨 Hospedagem</span>
+            <h3 class="text-4xl font-extrabold mt-2">${totalDiarias} diárias</h3>
+            <p class="text-sm opacity-90 mt-1">${fmtBRL(totalHosp)} gastos • Média de <strong>${(totalDiarias / depsHosp).toFixed(1)}</strong> diárias/parlamentar</p>
+            <p class="text-xs bg-black/20 rounded-lg p-2.5 mt-3">Valor médio da diária: <strong>${fmtBRL(totalDiarias > 0 ? totalHosp / totalDiarias : 0)}</strong></p>
+          </div>
+          ${maiorDiaria ? `
+            <div class="mt-4 pt-3 border-t border-white/20 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="opacity-75 block">Maior diária do período:</span>
+                <strong>${fmtBRL(maiorDiaria.valor_diaria)}/noite — ${maiorDiaria.parlamentar_nome}</strong>
+              </div>
+              ${linkNotaBtn(maiorDiaria.url_nota_pdf)}
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="rounded-2xl p-6 text-white shadow-lg bg-gradient-to-br from-sky-500 to-cyan-700 flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest opacity-80">✈️ Passagens Aéreas</span>
+            <h3 class="text-4xl font-extrabold mt-2">${Math.round(totalKmVoados).toLocaleString("pt-BR")} km</h3>
+            <p class="text-sm opacity-90 mt-1"><strong>${voos.length}</strong> voos • Média de <strong>${(voos.length / depsVoo).toFixed(1)}</strong> voos/parlamentar</p>
+            <p class="text-xs bg-black/20 rounded-lg p-2.5 mt-3">Equivalente a <strong>${voltasMundo} voltas ao redor da Terra</strong> (40.075 km cada)</p>
+          </div>
+          ${vooMaisLongo ? `
+            <div class="mt-4 pt-3 border-t border-white/20 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="opacity-75 block">Rota mais longa (${vooMaisLongo.trecho || "N/D"}):</span>
+                <strong>${Math.round(vooMaisLongo.km_voo).toLocaleString("pt-BR")} km — ${vooMaisLongo.parlamentar_nome}</strong>
+              </div>
+              ${linkNotaBtn(vooMaisLongo.url_nota_pdf)}
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="rounded-2xl p-6 text-white shadow-lg bg-gradient-to-br from-rose-600 to-pink-800 flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-widest opacity-80">🍺 Alimentação & Bebidas Alcoólicas</span>
+            <h3 class="text-4xl font-extrabold mt-2">${fmtBRL(totalAlcool)}</h3>
+            <p class="text-sm opacity-90 mt-1">Identificados em notas fiscais de restaurantes</p>
+            <div class="grid grid-cols-2 gap-2 text-xs mt-3 bg-black/20 rounded-lg p-2.5">
+              <span>Cerveja: <strong>${fmtBRL(detAlcool.cerveja)}</strong></span>
+              <span>Vinho: <strong>${fmtBRL(detAlcool.vinho)}</strong></span>
+              <span>Destilado: <strong>${fmtBRL(detAlcool.destilado)}</strong></span>
+              <span>Drink: <strong>${fmtBRL(detAlcool.drink)}</strong></span>
+            </div>
+          </div>
+          ${maiorAlcool ? `
+            <div class="mt-4 pt-3 border-t border-white/20 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="opacity-75 block">Maior nota com álcool:</span>
+                <strong>${fmtBRL(maiorAlcool.alcool_total)} — ${maiorAlcool.parlamentar_nome}</strong>
+              </div>
+              ${linkNotaBtn(maiorAlcool.url_nota_pdf)}
+            </div>
+          ` : `<p class="text-xs opacity-75 mt-4">Nenhuma bebida alcoólica detectada neste filtro.</p>`}
+        </div>
+
+        <div class="md:col-span-2 rounded-2xl p-6 bg-white border border-slate-200 shadow-sm">
+          <h3 class="font-extrabold text-slate-900 text-base mb-4">Destaques do Período & Maiores Parceiros</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <span class="text-xs text-slate-500 block">Equivalente em Salários Mínimos</span>
+              <strong class="text-2xl font-extrabold text-slate-900">${salariosMinimos.toLocaleString("pt-BR")}</strong>
+            </div>
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <span class="text-xs text-slate-500 block">Dia Mais Caro</span>
+              <strong class="text-xl font-extrabold text-slate-900">${diaMaisCaro ? diaMaisCaro[0] : "—"}</strong>
+              <span class="text-xs text-slate-500 block">${diaMaisCaro ? fmtBRL(diaMaisCaro[1]) : ""}</span>
+            </div>
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <span class="text-xs text-slate-500 block">Gastos em Fins de Semana</span>
+              <strong class="text-2xl font-extrabold text-slate-900">${fmtBRL(gastoFimDeSemana)}</strong>
+            </div>
+          </div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Top 5 Maiores Fornecedores no Filtro</h4>
+          <div class="space-y-2">
+            ${topFornecedores.map(([nome, val], i) => `
+              <div class="flex justify-between items-center text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+                <span class="font-semibold text-slate-800">${i + 1}. ${nome}</span>
+                <strong class="text-slate-900">${fmtBRL(val)}</strong>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
     }
 
     inicializar();
