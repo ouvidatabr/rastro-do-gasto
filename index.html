@@ -137,14 +137,12 @@
 
   </main>
 
-  <!-- Modal Principal do Dossiê -->
   <div id="modal-perfil" onclick="if(event.target===this) fecharPerfil()" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 z-40">
     <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
       <div id="modal-conteudo" class="p-6"></div>
     </div>
   </div>
 
-  <!-- Popup Secundário: Extrato Detalhado por CNPJ -->
   <div id="modal-cnpj" onclick="if(event.target===this) fecharCnpj()" class="fixed inset-0 bg-slate-950/75 hidden items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl border border-slate-300">
       <div id="modal-cnpj-conteudo" class="p-6"></div>
@@ -730,33 +728,44 @@
       modal.classList.remove("flex");
     }
 
-async function carregarRecap() {
-      const [{ data: outras }, { data: voosData }] = await Promise.all([
-        db.from("recap_itens").select("*").neq("categoria", "PASSAGEM").limit(1000),
-        db.from("recap_itens").select("*").eq("categoria", "PASSAGEM").order("km_voo", { ascending: false }).limit(1000)
-      ]);
-      todosRecap = [...(outras || []), ...(voosData || [])];
-      const ufs = [...new Set(todosRecap.map(r => r.uf).filter(Boolean))].sort();
-      const sel = document.getElementById("recap-uf");
-      if (sel) {
-        sel.innerHTML = `<option value="TODAS">Todos os Estados (UF)</option>`;
-        ufs.forEach(uf => {
-          const opt = document.createElement("option");
-          opt.value = uf; opt.textContent = uf;
-          sel.appendChild(opt);
-        });
+    function linkNotaBtn(url, label = "Ver nota ↗") {
+      return url
+        ? `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">${label}</a>`
+        : `<span class="text-[11px] opacity-70">Sem PDF</span>`;
+    }
+
+    async function carregarRecap() {
+      const container = document.getElementById("recap-cards");
+      try {
+        const [resOutras, resVoos] = await Promise.all([
+          db.from("recap_itens").select("*").neq("categoria", "PASSAGEM").limit(1000),
+          db.from("recap_itens").select("*").eq("categoria", "PASSAGEM").order("km_voo", { ascending: false }).limit(1000)
+        ]);
+
+        if (resOutras.error) throw resOutras.error;
+        if (resVoos.error) throw resVoos.error;
+
+        todosRecap = [...(resOutras.data || []), ...(resVoos.data || [])];
+        const ufs = [...new Set(todosRecap.map(r => r.uf).filter(Boolean))].sort();
+        const sel = document.getElementById("recap-uf");
+        if (sel) {
+          sel.innerHTML = `<option value="TODAS">Todos os Estados (UF)</option>`;
+          ufs.forEach(uf => {
+            const opt = document.createElement("option");
+            opt.value = uf; opt.textContent = uf;
+            sel.appendChild(opt);
+          });
+        }
+        renderizarRecap();
+      } catch (err) {
+        console.error("Erro ao carregar Recap:", err);
+        if (container) {
+          container.innerHTML = `<p class="text-red-600 text-sm col-span-full text-center py-10">Erro ao carregar dados do Recap: ${err.message || err}</p>`;
+        }
       }
-      renderizarRecap();
-    750  }
-751
-752  function linkNotaBtn(url, label = "Ver nota ↗") {
-753    return url
-754      ? `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">${label}</a>`
-755      : `<span class="text-[11px] opacity-70">Sem PDF</span>`;
-756  }
+    }
 
     function renderizarRecap() {
-
       const mes = document.getElementById("recap-mes").value;
       const uf = document.getElementById("recap-uf").value;
       const itens = todosRecap.filter(r =>
