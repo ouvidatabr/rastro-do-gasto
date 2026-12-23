@@ -730,12 +730,16 @@
       modal.classList.remove("flex");
     }
 
-    async function carregarRecap() {
-      const { data } = await db.from("recap_itens").select("*").limit(5000);
-      todosRecap = data || [];
+async function carregarRecap() {
+      const [{ data: outras }, { data: voosData }] = await Promise.all([
+        db.from("recap_itens").select("*").neq("categoria", "PASSAGEM").limit(1000),
+        db.from("recap_itens").select("*").eq("categoria", "PASSAGEM").order("km_voo", { ascending: false }).limit(1000)
+      ]);
+      todosRecap = [...(outras || []), ...(voosData || [])];
       const ufs = [...new Set(todosRecap.map(r => r.uf).filter(Boolean))].sort();
       const sel = document.getElementById("recap-uf");
       if (sel) {
+        sel.innerHTML = `<option value="TODAS">Todos os Estados (UF)</option>`;
         ufs.forEach(uf => {
           const opt = document.createElement("option");
           opt.value = uf; opt.textContent = uf;
@@ -743,12 +747,6 @@
         });
       }
       renderizarRecap();
-    }
-
-    function linkNotaBtn(url, label = "Ver nota ↗") {
-      return url
-        ? `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">${label}</a>`
-        : `<span class="text-[11px] opacity-70">Sem PDF</span>`;
     }
 
     function renderizarRecap() {
