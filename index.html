@@ -747,9 +747,16 @@ async function carregarRecap() {
         });
       }
       renderizarRecap();
-    }
+    750  }
+751
+752  function linkNotaBtn(url, label = "Ver nota ↗") {
+753    return url
+754      ? `<a href="${url}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition">${label}</a>`
+755      : `<span class="text-[11px] opacity-70">Sem PDF</span>`;
+756  }
 
     function renderizarRecap() {
+
       const mes = document.getElementById("recap-mes").value;
       const uf = document.getElementById("recap-uf").value;
       const itens = todosRecap.filter(r =>
